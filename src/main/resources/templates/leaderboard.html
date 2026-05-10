@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Leaderboard — Forum Frontier</title>
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <style>
+    .leaderboard-row { display: flex; align-items: center; gap: 1rem; background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1rem 1.25rem; transition: all .2s; }
+    .leaderboard-row:hover { border-color: var(--accent); }
+    .rank-num { font-family: var(--font-display); font-size: 1.3rem; font-weight: 700; width: 36px; text-align: center; color: var(--text-muted); }
+    .rank-num.gold { color: #f59e0b; }
+    .rank-num.silver { color: #9ca3af; }
+    .rank-num.bronze { color: #b45309; }
+  </style>
+</head>
+<body>
+  <div id="toast-container"></div>
+  <nav class="navbar">
+    <div class="container">
+      <a href="/" class="navbar-brand"><div class="brand-icon"><i class="fas fa-graduation-cap"></i></div> Forum Frontier</a>
+      <ul class="navbar-nav">
+        <li><a href="/forum" class="nav-link"><i class="fas fa-comments"></i> Forum</a></li>
+        <li><a href="/resources" class="nav-link"><i class="fas fa-folder-open"></i> Resources</a></li>
+        <li><a href="/chat" class="nav-link"><i class="fas fa-bolt"></i> Live Q&A</a></li>
+        <li><a href="/leaderboard" class="nav-link active"><i class="fas fa-trophy"></i> Leaderboard</a></li>
+      </ul>
+      <div class="nav-actions">
+        <div class="dropdown">
+          <button class="btn btn-secondary btn-sm" data-dropdown="user-menu">
+            <div class="avatar avatar-sm" data-user-avatar style="background:var(--accent)">?</div>
+            <span data-user-name></span>
+          </button>
+          <div class="dropdown-menu" id="user-menu">
+            <a href="/profile" class="dropdown-item"><i class="fas fa-user"></i> My Profile</a>
+            <div class="dropdown-divider"></div>
+            <button class="dropdown-item" onclick="Auth.logout()" style="color:var(--danger)"><i class="fas fa-sign-out-alt"></i> Sign Out</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container" style="padding:2rem 1.5rem;max-width:800px">
+    <div style="text-align:center;margin-bottom:2.5rem">
+      <h1><i class="fas fa-trophy" style="color:var(--gold)"></i> Leaderboard</h1>
+      <p style="color:var(--text-muted)">Top contributors ranked by reputation points earned through quality participation</p>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:.75rem" id="leaderboard-list">
+      <div style="display:flex;justify-content:center;padding:3rem"><div class="spinner"></div></div>
+    </div>
+  </div>
+
+  <script src="/js/main.js"></script>
+  <script>
+    async function init() {
+      await Auth.init();
+      try {
+        const users = await API.get('/users/leaderboard');
+        const container = document.getElementById('leaderboard-list');
+        const rankClass = (i) => i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
+        const rankIcon = (i) => i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : (i + 1);
+
+        container.innerHTML = users.map((u, i) => `
+          <div class="leaderboard-row">
+            <div class="rank-num ${rankClass(i)}">${rankIcon(i)}</div>
+            ${Utils.renderAvatar(u, i < 3 ? 'lg' : '')}
+            <div style="flex:1">
+              <div style="font-weight:600;font-size:.95rem">${Utils.escapeHtml(u.fullName || u.username)}</div>
+              <div style="display:flex;align-items:center;gap:.625rem;margin-top:.2rem">
+                ${Utils.roleBadge(u.role)}
+                <span style="font-size:.78rem;color:var(--text-muted)">@${Utils.escapeHtml(u.username)}</span>
+              </div>
+            </div>
+            <div style="text-align:right">
+              <div class="rep-badge" style="font-size:1rem"><i class="fas fa-star"></i> ${Utils.formatNumber(u.reputationPoints)}</div>
+              <div style="font-size:.75rem;color:var(--text-muted);margin-top:.15rem">reputation pts</div>
+            </div>
+          </div>
+        `).join('');
+      } catch { Toast.error('Failed to load leaderboard'); }
+    }
+    init();
+  </script>
+</body>
+</html>

@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Forum — Forum Frontier</title>
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+</head>
+<body>
+  <div id="toast-container"></div>
+
+  <!-- Navbar -->
+  <nav class="navbar">
+    <div class="container">
+      <a href="/" class="navbar-brand">
+        <div class="brand-icon"><i class="fas fa-graduation-cap"></i></div>
+        Forum Frontier
+      </a>
+      <ul class="navbar-nav">
+        <li><a href="/forum" class="nav-link"><i class="fas fa-comments"></i> Forum</a></li>
+        <li><a href="/resources" class="nav-link"><i class="fas fa-folder-open"></i> Resources</a></li>
+        <li><a href="/chat" class="nav-link"><i class="fas fa-bolt"></i> Live Q&A</a></li>
+        <li><a href="/leaderboard" class="nav-link"><i class="fas fa-trophy"></i> Leaderboard</a></li>
+        <li id="admin-link" style="display:none"><a href="/admin" class="nav-link"><i class="fas fa-cog"></i> Admin</a></li>
+      </ul>
+      <div class="nav-actions">
+        <button class="btn btn-icon btn-secondary notif-btn" id="notif-btn" data-dropdown="notif-menu" title="Notifications">
+          <i class="fas fa-bell"></i>
+          <span class="notif-dot" id="notif-dot" style="display:none"></span>
+        </button>
+        <div class="dropdown">
+          <button class="btn btn-secondary btn-sm" data-dropdown="user-menu" id="user-menu-btn">
+            <div class="avatar avatar-sm" id="nav-avatar" data-user-avatar style="background:var(--accent)">?</div>
+            <span data-user-name>Loading...</span>
+            <i class="fas fa-chevron-down" style="font-size:.7rem;opacity:.6"></i>
+          </button>
+          <div class="dropdown-menu" id="user-menu">
+            <a href="/profile" class="dropdown-item"><i class="fas fa-user"></i> My Profile</a>
+            <a href="/forum?mine=true" class="dropdown-item"><i class="fas fa-list"></i> My Threads</a>
+            <div class="dropdown-divider"></div>
+            <a href="/admin" class="dropdown-item" id="admin-dropdown-link" style="display:none"><i class="fas fa-cog"></i> Admin Panel</a>
+            <button class="dropdown-item" onclick="Auth.logout()" style="color:var(--danger)"><i class="fas fa-sign-out-alt"></i> Sign Out</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Notification Dropdown -->
+  <div class="dropdown-menu" id="notif-menu" style="position:fixed;top:72px;right:1.5rem;z-index:1001;min-width:320px;max-height:400px;overflow-y:auto">
+    <div style="padding:.75rem 1rem;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">
+      <strong style="font-size:.875rem">Notifications</strong>
+      <button onclick="markAllRead()" style="background:none;border:none;color:var(--accent-light);font-size:.8rem;cursor:pointer">Mark all read</button>
+    </div>
+    <div id="notif-list"><div style="padding:1.5rem;text-align:center;color:var(--text-muted);font-size:.875rem">No notifications</div></div>
+  </div>
+
+  <div class="page-wrapper">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-title">Browse</div>
+        <ul class="sidebar-nav" id="category-sidebar">
+          <li><a href="#" onclick="loadThreads(null)" class="active" id="all-link">
+            <span><i class="fas fa-globe nav-icon"></i> All Discussions</span>
+          </a></li>
+        </ul>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-title">Quick Links</div>
+        <ul class="sidebar-nav">
+          <li><a href="/resources"><i class="fas fa-folder-open nav-icon"></i> Resources</a></li>
+          <li><a href="/chat"><i class="fas fa-bolt nav-icon"></i> Live Q&A</a></li>
+          <li><a href="/leaderboard"><i class="fas fa-trophy nav-icon"></i> Leaderboard</a></li>
+        </ul>
+      </div>
+      <div class="sidebar-section">
+        <div class="sidebar-title">Trending</div>
+        <div id="trending-list" style="padding:0 .5rem">
+          <div class="skeleton" style="height:16px;margin-bottom:.5rem"></div>
+          <div class="skeleton" style="height:16px;margin-bottom:.5rem"></div>
+          <div class="skeleton" style="height:16px"></div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- Header -->
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-bottom:1.5rem">
+        <div>
+          <h1 id="page-title" style="font-size:1.75rem;margin-bottom:.25rem">All Discussions</h1>
+          <p style="color:var(--text-muted);font-size:.875rem;margin:0" id="page-subtitle">Browse all forum threads</p>
+        </div>
+        <button class="btn btn-primary" onclick="document.getElementById('new-thread-modal').classList.add('active')">
+          <i class="fas fa-plus"></i> New Thread
+        </button>
+      </div>
+
+      <!-- Search + Filters -->
+      <div style="display:flex;gap:.75rem;flex-wrap:wrap;margin-bottom:1.5rem;align-items:center">
+        <div class="search-bar" style="flex:1;min-width:200px">
+          <i class="fas fa-search"></i>
+          <input type="text" id="search-input" placeholder="Search threads..." oninput="handleSearch(this.value)">
+        </div>
+        <select class="form-control" id="type-filter" style="width:160px" onchange="applyFilters()">
+          <option value="">All Types</option>
+          <option value="DISCUSSION">Discussion</option>
+          <option value="QUESTION">Question</option>
+          <option value="ANNOUNCEMENT">Announcement</option>
+          <option value="RESOURCE">Resource</option>
+        </select>
+        <div style="display:flex;gap:.375rem">
+          <button class="btn btn-secondary btn-sm sort-btn active" onclick="setSort('new', this)" id="sort-new">Newest</button>
+          <button class="btn btn-secondary btn-sm sort-btn" onclick="setSort('hot', this)" id="sort-hot">Trending</button>
+        </div>
+      </div>
+
+      <!-- Thread List -->
+      <div id="threads-container">
+        <div style="display:flex;justify-content:center;padding:3rem">
+          <div class="spinner"></div>
+        </div>
+      </div>
+
+      <!-- Pagination -->
+      <div class="pagination" id="pagination"></div>
+    </main>
+  </div>
+
+  <!-- New Thread Modal -->
+  <div class="modal-overlay" id="new-thread-modal">
+    <div class="modal" style="max-width:700px">
+      <div class="modal-header">
+        <h3><i class="fas fa-plus-circle" style="color:var(--accent);margin-right:.5rem"></i> New Thread</h3>
+        <button class="modal-close" onclick="Modal.close('new-thread-modal')">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">Category *</label>
+          <select class="form-control" id="new-category" required></select>
+        </div>
+        <div class="form-group">
+  <label class="form-label">Thread Type</label>
+  <div style="display:flex;gap:.625rem;flex-wrap:wrap">
+
+    <label style="display:flex;align-items:center;gap:.375rem;cursor:pointer;font-size:.875rem;color:var(--text-secondary)">
+      <input type="radio" name="thread-type" value="DISCUSSION" checked style="accent-color:var(--accent)"> Discussion
+    </label>
+
+    <label style="display:flex;align-items:center;gap:.375rem;cursor:pointer;font-size:.875rem;color:var(--text-secondary)">
+      <input type="radio" name="thread-type" value="QUESTION" style="accent-color:var(--accent)"> Question
+    </label>
+
+    <!-- ✅ FIXED HERE -->
+    <label id="announcement-option"
+           style="display:none;align-items:center;gap:.375rem;cursor:pointer;font-size:.875rem;color:var(--text-secondary)">
+      <input type="radio" name="thread-type" value="ANNOUNCEMENT" style="accent-color:var(--accent)"> Announcement
+    </label>
+
+    <label style="display:flex;align-items:center;gap:.375rem;cursor:pointer;font-size:.875rem;color:var(--text-secondary)">
+      <input type="radio" name="thread-type" value="RESOURCE" style="accent-color:var(--accent)"> Resource
+    </label>
+
+  </div>
+</div>
+        
+        <div class="form-group">
+          <label class="form-label">Title *</label>
+          <input type="text" class="form-control" id="new-title" placeholder="What's your thread about?" maxlength="255">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Content *</label>
+          <div class="editor-toolbar">
+            <button type="button" class="editor-btn" onclick="Editor.wrapSelection(document.getElementById('new-content'), '**', '**')" title="Bold"><b>B</b></button>
+            <button type="button" class="editor-btn" onclick="Editor.wrapSelection(document.getElementById('new-content'), '_', '_')" title="Italic"><i>I</i></button>
+            <button type="button" class="editor-btn" onclick="Editor.wrapSelection(document.getElementById('new-content'), '`', '`')" title="Code" style="font-family:var(--font-mono)">{'}'}</button>
+            <button type="button" class="editor-btn" onclick="Editor.insertLine(document.getElementById('new-content'), '- ')" title="List">≡</button>
+          </div>
+          <textarea class="form-control editor-textarea" id="new-content" rows="8" placeholder="Provide details, context, or your question..."></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Tags <span style="color:var(--text-muted)">(comma-separated)</span></label>
+          <input type="text" class="form-control" id="new-tags" placeholder="e.g. calculus, homework, help">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="Modal.close('new-thread-modal')">Cancel</button>
+        <button class="btn btn-primary" onclick="createThread()"><i class="fas fa-paper-plane"></i> Post Thread</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/main.js"></script>
+  <script>
+    let currentPage = 0;
+    let currentCategory = null;
+    let currentSort = 'new';
+    let searchQuery = '';
+    let allCategories = [];
+
+    async function init() {
+      const user = await Auth.init();
+      if (!user) return;
+
+      if (Auth.isAdmin()) {
+        document.getElementById('admin-link').style.display = '';
+        document.getElementById('admin-dropdown-link').style.display = '';
+        document.getElementById('announcement-option').style.display = '';
+      }
+
+      // Check for ?mine=true or ?category=X
+      const params = new URLSearchParams(location.search);
+      if (params.get('mine') === 'true') {
+        // handled below
+      }
+
+      await loadCategories();
+      await loadThreads(null);
+      await loadTrending();
+      NotifManager.start();
+      loadNotifications();
+    }
+
+    async function loadCategories() {
+      try {
+        allCategories = await API.get('/categories');
+        const sidebar = document.getElementById('category-sidebar');
+        const select = document.getElementById('new-category');
+
+        allCategories.forEach(cat => {
+          // Sidebar
+          const li = document.createElement('li');
+          li.innerHTML = `<a href="#" onclick="loadThreads(${cat.id}, '${Utils.escapeHtml(cat.name)}')" id="cat-${cat.id}">
+            <span><i class="${cat.iconClass} nav-icon" style="color:${cat.colorCode}"></i> ${Utils.escapeHtml(cat.name)}</span>
+          </a>`;
+          sidebar.appendChild(li);
+
+          // Select
+          const opt = document.createElement('option');
+          opt.value = cat.id;
+          opt.textContent = cat.name;
+          select.appendChild(opt);
+        });
+      } catch (e) { console.error(e); }
+    }
+
+    async function loadThreads(categoryId = null, categoryName = null) {
+      currentCategory = categoryId;
+      currentPage = 0;
+
+      // Update active state
+      document.querySelectorAll('.sidebar-nav a').forEach(a => a.classList.remove('active'));
+      if (categoryId) {
+        document.getElementById(`cat-${categoryId}`)?.classList.add('active');
+        document.getElementById('page-title').textContent = categoryName;
+        document.getElementById('page-subtitle').textContent = `Threads in ${categoryName}`;
+      } else {
+        document.getElementById('all-link')?.classList.add('active');
+        document.getElementById('page-title').textContent = 'All Discussions';
+        document.getElementById('page-subtitle').textContent = 'Browse all forum threads';
+      }
+
+      await fetchAndRenderThreads();
+    }
+
+    async function fetchAndRenderThreads() {
+      const container = document.getElementById('threads-container');
+      container.innerHTML = '<div style="display:flex;justify-content:center;padding:3rem"><div class="spinner"></div></div>';
+
+      try {
+        let data;
+        if (searchQuery) {
+          data = await API.get(`/threads/search?q=${encodeURIComponent(searchQuery)}&page=${currentPage}&size=10`);
+        } else if (currentCategory) {
+          data = await API.get(`/threads/category/${currentCategory}?page=${currentPage}&size=10`);
+        } else {
+          data = await API.get(`/threads?page=${currentPage}&size=10`);
+        }
+
+        renderThreads(data.content || []);
+        renderPagination(data.totalPages || 0, data.number || 0);
+      } catch (e) {
+        container.innerHTML = `<div class="alert alert-danger"><i class="fas fa-exclamation-circle"></i> Failed to load threads.</div>`;
+      }
+    }
+
+    function renderThreads(threads) {
+      const container = document.getElementById('threads-container');
+      if (!threads.length) {
+        container.innerHTML = `<div style="text-align:center;padding:4rem;color:var(--text-muted)">
+          <i class="fas fa-comments" style="font-size:3rem;margin-bottom:1rem;opacity:.3;display:block"></i>
+          <h3 style="color:var(--text-muted);font-size:1.1rem">No threads yet</h3>
+          <p>Be the first to start a discussion!</p>
+        </div>`;
+        return;
+      }
+
+      container.innerHTML = threads.map(t => `
+        <div class="thread-card ${t.pinned ? 'pinned' : ''}" onclick="window.location.href='/forum/thread/${t.id}'">
+          <div class="thread-vote">
+            <div class="vote-count">${Utils.formatNumber(t.likeCount || 0)}</div>
+            <i class="fas fa-heart" style="font-size:.75rem;color:${t.likeCount ? 'var(--danger)' : 'var(--text-muted)'}"></i>
+            <div style="font-size:.72rem;color:var(--text-muted);margin-top:.25rem">${Utils.formatNumber(t.replyCount || 0)}</div>
+            <i class="fas fa-comment" style="font-size:.72rem;color:var(--text-muted)"></i>
+          </div>
+          <div class="thread-body">
+            <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.375rem">
+              ${Utils.threadTypeBadge(t.type)}
+              ${t.pinned ? '<span class="badge badge-pinned"><i class="fas fa-thumbtack"></i> Pinned</span>' : ''}
+              ${t.locked ? '<span class="badge badge-locked"><i class="fas fa-lock"></i> Locked</span>' : ''}
+              ${t.status === 'RESOLVED' ? '<span class="badge badge-resolved"><i class="fas fa-check-circle"></i> Resolved</span>' : ''}
+            </div>
+            <div class="thread-title">${Utils.escapeHtml(t.title)}</div>
+            <div class="thread-tags">
+              ${(t.tags || []).map(tag => `<span class="tag">${Utils.escapeHtml(tag)}</span>`).join('')}
+              ${t.category ? `<span class="tag tag-accent">${Utils.escapeHtml(t.category.name)}</span>` : ''}
+            </div>
+            <div class="thread-meta">
+              <span class="thread-meta-item">
+                ${Utils.renderAvatar(t.author, 'sm')}
+                <span>${Utils.escapeHtml(t.author?.fullName || t.author?.username || 'Unknown')}</span>
+                ${Utils.roleBadge(t.author?.role)}
+              </span>
+              <span class="thread-meta-item"><i class="fas fa-clock"></i> ${Utils.formatDate(t.createdAt)}</span>
+              <span class="thread-meta-item"><i class="fas fa-eye"></i> ${Utils.formatNumber(t.viewCount)} views</span>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderPagination(totalPages, currentPageNum) {
+      const container = document.getElementById('pagination');
+      if (totalPages <= 1) { container.innerHTML = ''; return; }
+
+      let html = `<button class="page-btn" onclick="goToPage(${currentPageNum - 1})" ${currentPageNum === 0 ? 'disabled' : ''}><i class="fas fa-chevron-left"></i></button>`;
+      for (let i = 0; i < totalPages; i++) {
+        if (i === 0 || i === totalPages - 1 || Math.abs(i - currentPageNum) <= 1) {
+          html += `<button class="page-btn ${i === currentPageNum ? 'active' : ''}" onclick="goToPage(${i})">${i + 1}</button>`;
+        } else if (Math.abs(i - currentPageNum) === 2) {
+          html += `<span class="page-btn" style="cursor:default">…</span>`;
+        }
+      }
+      html += `<button class="page-btn" onclick="goToPage(${currentPageNum + 1})" ${currentPageNum === totalPages - 1 ? 'disabled' : ''}><i class="fas fa-chevron-right"></i></button>`;
+      container.innerHTML = html;
+    }
+
+    async function goToPage(page) {
+      currentPage = page;
+      await fetchAndRenderThreads();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    const handleSearch = Utils.debounce(async (val) => {
+      searchQuery = val.trim();
+      currentPage = 0;
+      await fetchAndRenderThreads();
+    }, 400);
+
+    function applyFilters() { fetchAndRenderThreads(); }
+
+    function setSort(sort, btn) {
+      currentSort = sort;
+      document.querySelectorAll('.sort-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      fetchAndRenderThreads();
+    }
+
+    async function loadTrending() {
+      try {
+        const threads = await API.get('/threads/trending');
+        const container = document.getElementById('trending-list');
+        container.innerHTML = threads.slice(0, 5).map(t => `
+          <a href="/forum/thread/${t.id}" style="display:block;padding:.375rem .5rem;font-size:.8rem;color:var(--text-secondary);text-decoration:none;border-radius:var(--radius-sm);transition:all .2s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" onmouseover="this.style.color='var(--accent-light)'" onmouseout="this.style.color='var(--text-secondary)'">
+            <i class="fas fa-fire" style="color:var(--danger);margin-right:.375rem;font-size:.7rem"></i>${Utils.escapeHtml(t.title)}
+          </a>`).join('');
+      } catch {}
+    }
+
+    async function createThread() {
+      const title = document.getElementById('new-title').value.trim();
+      const content = document.getElementById('new-content').value.trim();
+      const categoryId = document.getElementById('new-category').value;
+      const type = document.querySelector('input[name="thread-type"]:checked')?.value || 'DISCUSSION';
+      const tagsRaw = document.getElementById('new-tags').value;
+      const tags = tagsRaw ? tagsRaw.split(',').map(t => t.trim()).filter(Boolean) : [];
+
+      if (!title || !content || !categoryId) { Toast.error('Please fill in all required fields'); return; }
+      if (title.length < 5) { Toast.error('Title must be at least 5 characters'); return; }
+
+      try {
+        const thread = await API.post('/threads', { title, content, categoryId: parseInt(categoryId), type, tags });
+        Modal.close('new-thread-modal');
+        Toast.success('Thread created!');
+        window.location.href = `/forum/thread/${thread.id}`;
+      } catch (e) { Toast.error(e.message || 'Failed to create thread'); }
+    }
+
+    async function loadNotifications() {
+      try {
+        const notifs = await API.get('/notifications?limit=10');
+        const list = document.getElementById('notif-list');
+        if (!notifs.length) return;
+        list.innerHTML = notifs.slice(0, 10).map(n => `
+          <div class="dropdown-item" onclick="readNotif(${n.id}, ${n.referenceId})" style="${n.read ? '' : 'background:var(--accent-glow)'}">
+            <i class="fas fa-bell" style="color:var(--accent);font-size:.8rem"></i>
+            <div>
+              <div style="font-size:.8rem;font-weight:500">${Utils.escapeHtml(n.title)}</div>
+              <div style="font-size:.75rem;color:var(--text-muted)">${Utils.escapeHtml(n.message)}</div>
+            </div>
+          </div>
+        `).join('');
+      } catch {}
+    }
+
+    async function readNotif(id, refId) {
+      await API.post(`/notifications/${id}/read`);
+      if (refId) window.location.href = `/forum/thread/${refId}`;
+    }
+
+    async function markAllRead() {
+      await API.post('/notifications/mark-all-read');
+      document.getElementById('notif-dot').style.display = 'none';
+      Toast.success('All notifications marked as read');
+      loadNotifications();
+    }
+
+    init();
+  </script>
+</body>
+</html>

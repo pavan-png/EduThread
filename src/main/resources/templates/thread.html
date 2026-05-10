@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Thread — Forum Frontier</title>
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <style>
+    .thread-detail-header { background: var(--bg-secondary); border-bottom: 1px solid var(--border); padding: 1.5rem 0; }
+    .reply-form { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-xl); overflow: hidden; margin-top: 2rem; }
+    .reply-header { padding: 1rem 1.25rem; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: .75rem; }
+    .replies-section { margin-top: 1.5rem; display: flex; flex-direction: column; gap: 1rem; }
+    .reply-indent { margin-left: 2.5rem; border-left: 2px solid var(--border); padding-left: 1rem; }
+  </style>
+</head>
+<body>
+  <div id="toast-container"></div>
+
+  <nav class="navbar">
+    <div class="container">
+      <a href="/" class="navbar-brand">
+        <div class="brand-icon"><i class="fas fa-graduation-cap"></i></div>
+        Forum Frontier
+      </a>
+      <ul class="navbar-nav">
+        <li><a href="/forum" class="nav-link"><i class="fas fa-comments"></i> Forum</a></li>
+        <li><a href="/resources" class="nav-link"><i class="fas fa-folder-open"></i> Resources</a></li>
+        <li><a href="/chat" class="nav-link"><i class="fas fa-bolt"></i> Live Q&A</a></li>
+        <li><a href="/leaderboard" class="nav-link"><i class="fas fa-trophy"></i> Leaderboard</a></li>
+      </ul>
+      <div class="nav-actions">
+        <button class="btn btn-icon btn-secondary notif-btn" data-dropdown="notif-menu">
+          <i class="fas fa-bell"></i>
+          <span class="notif-dot" id="notif-dot" style="display:none"></span>
+        </button>
+        <div class="dropdown">
+          <button class="btn btn-secondary btn-sm" data-dropdown="user-menu">
+            <div class="avatar avatar-sm" data-user-avatar style="background:var(--accent)">?</div>
+            <span data-user-name>Loading...</span>
+          </button>
+          <div class="dropdown-menu" id="user-menu">
+            <a href="/profile" class="dropdown-item"><i class="fas fa-user"></i> My Profile</a>
+            <div class="dropdown-divider"></div>
+            <button class="dropdown-item" onclick="Auth.logout()" style="color:var(--danger)"><i class="fas fa-sign-out-alt"></i> Sign Out</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Breadcrumb + Thread Header -->
+  <div class="thread-detail-header">
+    <div class="container">
+      <div style="font-size:.8rem;color:var(--text-muted);margin-bottom:.75rem">
+        <a href="/forum" style="color:var(--text-muted)"><i class="fas fa-home"></i> Forum</a>
+        <span style="margin:0 .5rem">/</span>
+        <span id="breadcrumb-category">Category</span>
+        <span style="margin:0 .5rem">/</span>
+        <span style="color:var(--text-secondary)" id="breadcrumb-title">Thread</span>
+      </div>
+      <div id="thread-header-content">
+        <div class="skeleton" style="height:32px;max-width:600px;margin-bottom:.75rem"></div>
+        <div class="skeleton" style="height:16px;max-width:300px"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="container" style="padding-top:1.5rem;padding-bottom:3rem;max-width:900px">
+    <!-- Thread Actions Bar -->
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.5rem" id="thread-action-bar"></div>
+
+    <!-- Thread Post (OP) -->
+    <div id="original-post"></div>
+
+    <!-- Replies -->
+    <div id="replies-section" class="replies-section"></div>
+
+    <!-- Reply Form -->
+    <div class="reply-form" id="reply-form-section">
+      <div class="reply-header">
+        <div class="avatar" data-user-avatar style="background:var(--accent)">?</div>
+        <strong style="font-size:.9rem">Post a Reply</strong>
+      </div>
+      <div style="padding:1.25rem">
+        <div class="editor-toolbar">
+          <button type="button" class="editor-btn" onclick="Editor.wrapSelection(document.getElementById('reply-content'), '**', '**')"><b>B</b></button>
+          <button type="button" class="editor-btn" onclick="Editor.wrapSelection(document.getElementById('reply-content'), '_', '_')"><i>I</i></button>
+          <button type="button" class="editor-btn" onclick="Editor.wrapSelection(document.getElementById('reply-content'), '`', '`')" style="font-family:var(--font-mono)">{}</button>
+          <button type="button" class="editor-btn" onclick="Editor.wrapSelection(document.getElementById('reply-content'), '\n```\n', '\n```')">⌥</button>
+        </div>
+        <textarea class="form-control editor-textarea" id="reply-content" rows="5" placeholder="Write your reply..."></textarea>
+        <div style="display:flex;justify-content:flex-end;margin-top:.875rem;gap:.625rem">
+          <span style="font-size:.8rem;color:var(--text-muted);align-self:center" id="reply-status"></span>
+          <button class="btn btn-primary" onclick="postReply(null)"><i class="fas fa-paper-plane"></i> Post Reply</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/main.js"></script>
+  <script>
+    const threadId = window.location.pathname.split('/').pop();
+    let currentUser = null;
+    let threadData = null;
+
+    async function init() {
+      currentUser = await Auth.init();
+      if (!currentUser) return;
+      await loadThread();
+      await loadPosts();
+      NotifManager.start();
+    }
+
+    async function loadThread() {
+      try {
+        threadData = await API.get(`/threads/${threadId}`);
+        renderThreadHeader();
+        renderOriginalPost();
+      } catch {
+        Toast.error('Thread not found');
+        setTimeout(() => window.location.href = '/forum', 2000);
+      }
+    }
+
+    function renderThreadHeader() {
+      const t = threadData;
+      document.title = `${t.title} — Forum Frontier`;
+      document.getElementById('breadcrumb-category').textContent = t.category?.name || 'Category';
+      document.getElementById('breadcrumb-title').textContent = t.title.substring(0, 40) + (t.title.length > 40 ? '…' : '');
+
+      document.getElementById('thread-header-content').innerHTML = `
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:.625rem">
+          ${Utils.threadTypeBadge(t.type)}
+          ${t.pinned ? '<span class="badge badge-pinned"><i class="fas fa-thumbtack"></i> Pinned</span>' : ''}
+          ${t.locked ? '<span class="badge badge-locked"><i class="fas fa-lock"></i> Locked</span>' : ''}
+          ${t.status === 'RESOLVED' ? '<span class="badge badge-resolved"><i class="fas fa-check-circle"></i> Resolved</span>' : ''}
+        </div>
+        <h1 style="font-size:1.6rem;margin-bottom:.625rem">${Utils.escapeHtml(t.title)}</h1>
+        <div style="display:flex;flex-wrap:wrap;gap:1.25rem;font-size:.8rem;color:var(--text-muted);align-items:center">
+          <span style="display:flex;align-items:center;gap:.375rem">
+            ${Utils.renderAvatar(t.author, 'sm')}
+            <strong style="color:var(--text-primary)">${Utils.escapeHtml(t.author?.fullName || t.author?.username)}</strong>
+            ${Utils.roleBadge(t.author?.role)}
+          </span>
+          <span><i class="fas fa-calendar"></i> ${Utils.formatDate(t.createdAt)}</span>
+          <span><i class="fas fa-eye"></i> ${Utils.formatNumber(t.viewCount)} views</span>
+          <span><i class="fas fa-comment"></i> ${Utils.formatNumber(t.replyCount || 0)} replies</span>
+          ${t.category ? `<span style="color:${t.category.colorCode}"><i class="${t.category.iconClass}"></i> ${Utils.escapeHtml(t.category.name)}</span>` : ''}
+        </div>
+      `;
+
+      // Action bar for admins/educators
+      const bar = document.getElementById('thread-action-bar');
+      if (Auth.isEducator()) {
+        bar.innerHTML = `
+          <button class="btn btn-sm ${t.pinned ? 'btn-warning' : 'btn-secondary'}" onclick="togglePin()">
+            <i class="fas fa-thumbtack"></i> ${t.pinned ? 'Unpin' : 'Pin'}
+          </button>
+          <button class="btn btn-sm ${t.locked ? 'btn-success' : 'btn-secondary'}" onclick="toggleLock()">
+            <i class="fas fa-${t.locked ? 'lock-open' : 'lock'}"></i> ${t.locked ? 'Unlock' : 'Lock'}
+          </button>
+        `;
+      }
+      if (Auth.isAdmin() || currentUser.id === t.author?.id) {
+        bar.innerHTML += `
+          <button class="btn btn-sm btn-danger" onclick="deleteThread()">
+            <i class="fas fa-trash"></i> Delete Thread
+          </button>
+        `;
+      }
+
+      if (t.locked) {
+        document.getElementById('reply-form-section').innerHTML = `
+          <div class="alert alert-warning" style="margin-top:2rem">
+            <i class="fas fa-lock"></i> This thread is locked. No new replies are allowed.
+          </div>`;
+      }
+    }
+
+    function renderOriginalPost() {
+      const t = threadData;
+      document.getElementById('original-post').innerHTML = renderPostBlock(t, true);
+    }
+
+    async function loadPosts() {
+      try {
+        const posts = await API.get(`/threads/${threadId}/posts`);
+        const section = document.getElementById('replies-section');
+        if (!posts.length) {
+          section.innerHTML = `<p style="text-align:center;color:var(--text-muted);padding:1.5rem 0;font-size:.875rem">No replies yet. Be the first to respond!</p>`;
+          return;
+        }
+        section.innerHTML = posts.map(p => renderPostBlock(p, false)).join('');
+      } catch { Toast.error('Failed to load replies'); }
+    }
+
+    function renderPostBlock(post, isOP) {
+      const isOwner = currentUser?.id === post.author?.id;
+      const canAccept = (currentUser?.id === threadData?.author?.id || Auth.isEducator()) && !isOP;
+
+      return `
+        <div class="post-block ${post.acceptedAnswer ? 'accepted-answer' : ''}" id="post-${post.id}">
+          ${post.acceptedAnswer ? '<div class="accepted-banner"><i class="fas fa-check-circle"></i> Accepted Answer</div>' : ''}
+          <div class="post-header">
+            <div class="user-strip">
+              ${Utils.renderAvatar(post.author)}
+              <div>
+                <div class="user-name">${Utils.escapeHtml(post.author?.fullName || post.author?.username || 'Unknown')}</div>
+                <div style="display:flex;gap:.5rem;align-items:center">
+                  ${Utils.roleBadge(post.author?.role)}
+                  <span class="rep-badge"><i class="fas fa-star"></i> ${post.author?.reputationPoints || 0}</span>
+                </div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:.75rem">
+              ${post.edited ? '<span style="font-size:.75rem;color:var(--text-muted);font-style:italic">edited</span>' : ''}
+              <span style="font-size:.8rem;color:var(--text-muted)">${Utils.formatDate(post.createdAt)}</span>
+              ${isOP ? '<span class="badge badge-discussion">OP</span>' : ''}
+            </div>
+          </div>
+          <div class="post-content">${formatContent(post.content || '')}</div>
+          <div class="post-actions">
+            ${!isOP ? `<button class="action-btn ${post.likedBy?.some(u => u.id === currentUser?.id) ? 'liked' : ''}" onclick="likePost(${post.id}, this)">
+              <i class="fas fa-heart"></i> <span class="like-count">${post.likeCount || 0}</span>
+            </button>` : `
+            <button class="action-btn ${threadData.likedBy?.some?.(u => u.id === currentUser?.id) ? 'liked' : ''}" onclick="likeThread(this)">
+              <i class="fas fa-heart"></i> <span class="like-count">${threadData.likeCount || 0}</span>
+            </button>`}
+            ${!isOP ? `<button class="action-btn" onclick="showReplyForm(${post.id}, '${Utils.escapeHtml(post.author?.username || '')}')"><i class="fas fa-reply"></i> Reply</button>` : ''}
+            ${canAccept ? `<button class="action-btn ${post.acceptedAnswer ? 'accepted' : ''}" onclick="acceptAnswer(${post.id}, this)"><i class="fas fa-check-circle"></i> ${post.acceptedAnswer ? 'Accepted' : 'Accept'}</button>` : ''}
+            ${(isOwner || Auth.isAdmin()) && !isOP ? `
+              <button class="action-btn ms-auto" onclick="deletePost(${post.id})" style="color:var(--danger)"><i class="fas fa-trash"></i></button>
+            ` : ''}
+          </div>
+        </div>
+        ${post.replies?.length ? `<div class="reply-indent">${post.replies.map(r => renderPostBlock(r, false)).join('')}</div>` : ''}
+      `;
+    }
+
+    function formatContent(content) {
+      return Utils.escapeHtml(content)
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/_(.*?)_/g, '<em>$1</em>')
+        .replace(/`(.*?)`/g, '<code>$1</code>')
+        .replace(/```([\s\S]*?)```/g, '<pre><code>$1</code></pre>')
+        .replace(/\n/g, '<br>');
+    }
+
+    let replyingToPostId = null;
+
+    function showReplyForm(postId, username) {
+      replyingToPostId = postId;
+      const textarea = document.getElementById('reply-content');
+      if (textarea) {
+        textarea.value = `@${username} `;
+        textarea.focus();
+        document.getElementById('reply-status').textContent = `Replying to @${username}`;
+        document.getElementById('reply-form-section').scrollIntoView({ behavior: 'smooth' });
+      }
+    }
+
+    async function postReply(parentPostId) {
+      const content = document.getElementById('reply-content').value.trim();
+      if (!content) { Toast.error('Reply cannot be empty'); return; }
+
+      try {
+        await API.post(`/threads/${threadId}/posts`, {
+          content,
+          parentPostId: replyingToPostId || parentPostId || null
+        });
+        document.getElementById('reply-content').value = '';
+        document.getElementById('reply-status').textContent = '';
+        replyingToPostId = null;
+        Toast.success('Reply posted!');
+        await loadPosts();
+      } catch (e) { Toast.error(e.message || 'Failed to post reply'); }
+    }
+
+    async function likePost(postId, btn) {
+      try {
+        const data = await API.post(`/threads/posts/${postId}/like`);
+        btn.querySelector('.like-count').textContent = data.likeCount;
+        btn.classList.toggle('liked');
+      } catch { Toast.error('Failed to like post'); }
+    }
+
+    async function likeThread(btn) {
+      try {
+        const data = await API.post(`/threads/${threadId}/like`);
+        btn.querySelector('.like-count').textContent = data.likeCount;
+        btn.classList.toggle('liked');
+      } catch { Toast.error('Failed to like thread'); }
+    }
+
+    async function acceptAnswer(postId, btn) {
+      try {
+        const data = await API.post(`/threads/posts/${postId}/accept`);
+        Toast.success(data.accepted ? 'Answer accepted!' : 'Answer unmarked');
+        await loadPosts();
+      } catch (e) { Toast.error(e.message); }
+    }
+
+    async function togglePin() {
+      try {
+        const data = await API.post(`/threads/${threadId}/pin`);
+        Toast.success(data.pinned ? 'Thread pinned' : 'Thread unpinned');
+        await loadThread();
+      } catch (e) { Toast.error(e.message); }
+    }
+
+    async function toggleLock() {
+      try {
+        const data = await API.post(`/threads/${threadId}/lock`);
+        Toast.success(data.locked ? 'Thread locked' : 'Thread unlocked');
+        await loadThread();
+      } catch (e) { Toast.error(e.message); }
+    }
+
+    async function deleteThread() {
+      if (!confirm('Delete this thread and all its replies? This cannot be undone.')) return;
+      try {
+        await API.delete(`/threads/${threadId}`);
+        Toast.success('Thread deleted');
+        setTimeout(() => window.location.href = '/forum', 1500);
+      } catch (e) { Toast.error(e.message); }
+    }
+
+    async function deletePost(postId) {
+      if (!confirm('Delete this post?')) return;
+      try {
+        await API.delete(`/threads/posts/${postId}`);
+        Toast.success('Post deleted');
+        await loadPosts();
+      } catch (e) { Toast.error(e.message); }
+    }
+
+    init();
+  </script>
+</body>
+</html>

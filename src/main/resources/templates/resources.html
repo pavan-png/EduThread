@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Resources — Forum Frontier</title>
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <style>
+    .resource-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1.25rem; transition: all .2s; display: flex; gap: 1rem; align-items: flex-start; }
+    .resource-card:hover { border-color: var(--accent); transform: translateX(3px); }
+    .resource-icon { width: 48px; height: 48px; border-radius: var(--radius); display: flex; align-items: center; justify-content: center; font-size: 1.3rem; flex-shrink: 0; }
+    .resource-grid { display: flex; flex-direction: column; gap: .875rem; }
+  </style>
+</head>
+<body>
+  <div id="toast-container"></div>
+  <nav class="navbar">
+    <div class="container">
+      <a href="/" class="navbar-brand"><div class="brand-icon"><i class="fas fa-graduation-cap"></i></div> Forum Frontier</a>
+      <ul class="navbar-nav">
+        <li><a href="/forum" class="nav-link"><i class="fas fa-comments"></i> Forum</a></li>
+        <li><a href="/resources" class="nav-link active"><i class="fas fa-folder-open"></i> Resources</a></li>
+        <li><a href="/chat" class="nav-link"><i class="fas fa-bolt"></i> Live Q&A</a></li>
+        <li><a href="/leaderboard" class="nav-link"><i class="fas fa-trophy"></i> Leaderboard</a></li>
+      </ul>
+      <div class="nav-actions">
+        <div class="dropdown">
+          <button class="btn btn-secondary btn-sm" data-dropdown="user-menu">
+            <div class="avatar avatar-sm" data-user-avatar style="background:var(--accent)">?</div>
+            <span data-user-name></span>
+          </button>
+          <div class="dropdown-menu" id="user-menu">
+            <a href="/profile" class="dropdown-item"><i class="fas fa-user"></i> My Profile</a>
+            <div class="dropdown-divider"></div>
+            <button class="dropdown-item" onclick="Auth.logout()" style="color:var(--danger)"><i class="fas fa-sign-out-alt"></i> Sign Out</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container" style="padding:2rem 1.5rem">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-bottom:2rem">
+      <div>
+        <h1 style="margin-bottom:.25rem"><i class="fas fa-folder-open" style="color:var(--info)"></i> Learning Resources</h1>
+        <p style="color:var(--text-muted);margin:0">Curated study materials shared by educators and students</p>
+      </div>
+      <button class="btn btn-primary" onclick="Modal.open('upload-modal')">
+        <i class="fas fa-upload"></i> Share Resource
+      </button>
+    </div>
+
+    <!-- Search -->
+    <div class="search-bar" style="max-width:480px;margin-bottom:1.5rem">
+      <i class="fas fa-search"></i>
+      <input type="text" placeholder="Search resources..." oninput="searchResources(this.value)">
+    </div>
+
+    <!-- Filter tabs -->
+    <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1.5rem">
+      <button class="btn btn-sm btn-primary filter-btn" onclick="filterByType(null, this)">All</button>
+      <button class="btn btn-sm btn-secondary filter-btn" onclick="filterByType('PDF', this)"><i class="fas fa-file-pdf"></i> PDF</button>
+      <button class="btn btn-sm btn-secondary filter-btn" onclick="filterByType('VIDEO', this)"><i class="fas fa-video"></i> Video</button>
+      <button class="btn btn-sm btn-secondary filter-btn" onclick="filterByType('LINK', this)"><i class="fas fa-link"></i> Links</button>
+      <button class="btn btn-sm btn-secondary filter-btn" onclick="filterByType('DOCUMENT', this)"><i class="fas fa-file-word"></i> Documents</button>
+    </div>
+
+    <div class="resource-grid" id="resources-container">
+      <div style="display:flex;justify-content:center;padding:3rem"><div class="spinner"></div></div>
+    </div>
+  </div>
+
+  <!-- Upload Modal -->
+  <div class="modal-overlay" id="upload-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3><i class="fas fa-upload" style="color:var(--accent)"></i> Share a Resource</h3>
+        <button class="modal-close" onclick="Modal.close('upload-modal')">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label class="form-label">Title *</label>
+          <input type="text" class="form-control" id="res-title" placeholder="Resource title">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Description</label>
+          <textarea class="form-control" id="res-desc" rows="3" placeholder="Brief description of this resource"></textarea>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">
+          <div class="form-group">
+            <label class="form-label">Type *</label>
+            <select class="form-control" id="res-type">
+              <option value="PDF">PDF</option>
+              <option value="VIDEO">Video</option>
+              <option value="LINK">Link</option>
+              <option value="DOCUMENT">Document</option>
+              <option value="OTHER">Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Category</label>
+            <select class="form-control" id="res-category"></select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">URL / Link *</label>
+          <input type="url" class="form-control" id="res-url" placeholder="https://example.com/resource.pdf">
+        </div>
+        <div class="alert alert-info"><i class="fas fa-info-circle"></i> Resources are reviewed by educators before becoming publicly visible.</div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="Modal.close('upload-modal')">Cancel</button>
+        <button class="btn btn-primary" onclick="submitResource()"><i class="fas fa-upload"></i> Submit</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/main.js"></script>
+  <script>
+    let allResources = [];
+    let activeType = null;
+
+    const typeConfig = {
+      PDF: { icon: 'fas fa-file-pdf', color: '#ef4444', bg: 'rgba(239,68,68,0.15)' },
+      VIDEO: { icon: 'fas fa-video', color: '#8b5cf6', bg: 'rgba(139,92,246,0.15)' },
+      LINK: { icon: 'fas fa-link', color: '#3b82f6', bg: 'rgba(59,130,246,0.15)' },
+      DOCUMENT: { icon: 'fas fa-file-word', color: '#10b981', bg: 'rgba(16,185,129,0.15)' },
+      IMAGE: { icon: 'fas fa-image', color: '#f59e0b', bg: 'rgba(245,158,11,0.15)' },
+      OTHER: { icon: 'fas fa-file', color: '#6366f1', bg: 'rgba(99,102,241,0.15)' },
+    };
+
+    async function init() {
+      const user = await Auth.init();
+      if (!user) return;
+      await loadResources();
+      await loadCategories();
+    }
+
+    async function loadResources() {
+      try {
+        allResources = await API.get('/resources');
+        renderResources(allResources);
+      } catch { Toast.error('Failed to load resources'); }
+    }
+
+    async function loadCategories() {
+      const cats = await API.get('/categories');
+      const sel = document.getElementById('res-category');
+      sel.innerHTML = '<option value="">-- Select Category --</option>';
+      cats.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c.id; opt.textContent = c.name;
+        sel.appendChild(opt);
+      });
+    }
+
+    function renderResources(resources) {
+      const container = document.getElementById('resources-container');
+      if (!resources.length) {
+        container.innerHTML = `<div style="text-align:center;padding:4rem;color:var(--text-muted)">
+          <i class="fas fa-folder-open" style="font-size:3rem;margin-bottom:1rem;opacity:.3;display:block"></i>
+          <h3 style="color:var(--text-muted)">No resources yet</h3>
+          <p>Be the first to share a resource!</p>
+        </div>`;
+        return;
+      }
+      container.innerHTML = resources.map(r => {
+        const cfg = typeConfig[r.type] || typeConfig.OTHER;
+        return `
+          <div class="resource-card">
+            <div class="resource-icon" style="background:${cfg.bg};color:${cfg.color}"><i class="${cfg.icon}"></i></div>
+            <div style="flex:1;min-width:0">
+              <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:1rem">
+                <h4 style="font-size:.95rem;margin-bottom:.25rem">${Utils.escapeHtml(r.title)}</h4>
+                <span class="badge" style="background:${cfg.bg};color:${cfg.color};white-space:nowrap">${r.type}</span>
+              </div>
+              ${r.description ? `<p style="font-size:.825rem;color:var(--text-muted);margin:.25rem 0">${Utils.escapeHtml(r.description)}</p>` : ''}
+              <div style="display:flex;gap:1.25rem;font-size:.775rem;color:var(--text-muted);margin-top:.5rem;align-items:center;flex-wrap:wrap">
+                <span>${Utils.renderAvatar(r.uploadedBy, 'sm')} ${Utils.escapeHtml(r.uploadedBy?.username || 'Unknown')}</span>
+                <span><i class="fas fa-download"></i> ${r.downloadCount} downloads</span>
+                <span>${Utils.formatDate(r.createdAt)}</span>
+              </div>
+            </div>
+            <div style="flex-shrink:0">
+              <a href="${Utils.escapeHtml(r.fileUrl || '#')}" target="_blank" class="btn btn-primary btn-sm" onclick="trackDownload(${r.id})">
+                <i class="fas fa-external-link-alt"></i> Open
+              </a>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    const searchResources = Utils.debounce(async (q) => {
+      if (!q.trim()) { renderResources(allResources); return; }
+      const results = await API.get(`/resources/search?q=${encodeURIComponent(q)}`);
+      renderResources(results);
+    }, 300);
+
+    function filterByType(type, btn) {
+      activeType = type;
+      document.querySelectorAll('.filter-btn').forEach(b => {
+        b.className = 'btn btn-sm btn-secondary filter-btn';
+      });
+      btn.className = 'btn btn-sm btn-primary filter-btn';
+      const filtered = type ? allResources.filter(r => r.type === type) : allResources;
+      renderResources(filtered);
+    }
+
+    async function trackDownload(id) {
+      try { await API.post(`/resources/${id}/download`); } catch {}
+    }
+
+    async function submitResource() {
+      const title = document.getElementById('res-title').value.trim();
+      const description = document.getElementById('res-desc').value.trim();
+      const type = document.getElementById('res-type').value;
+      const fileUrl = document.getElementById('res-url').value.trim();
+      const categoryId = document.getElementById('res-category').value;
+
+      if (!title || !fileUrl) { Toast.error('Title and URL are required'); return; }
+
+      try {
+        await API.post('/resources', {
+          title, description, type, fileUrl,
+          category: categoryId ? { id: parseInt(categoryId) } : null
+        });
+        Modal.close('upload-modal');
+        Toast.success('Resource submitted! Pending educator approval.');
+        document.getElementById('res-title').value = '';
+        document.getElementById('res-desc').value = '';
+        document.getElementById('res-url').value = '';
+      } catch (e) { Toast.error(e.message || 'Failed to submit resource'); }
+    }
+
+    init();
+  </script>
+</body>
+</html>

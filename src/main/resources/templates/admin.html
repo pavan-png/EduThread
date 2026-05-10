@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard — Forum Frontier</title>
+  <link rel="stylesheet" href="/css/main.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+  <style>
+    .admin-layout { display: grid; grid-template-columns: 240px 1fr; min-height: calc(100vh - 64px); }
+    .admin-sidebar { background: var(--bg-secondary); border-right: 1px solid var(--border); padding: 1.5rem 0; position: sticky; top: 64px; height: calc(100vh - 64px); overflow-y: auto; }
+    .admin-sidebar-title { font-size: .7rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: .1em; padding: .5rem 1.25rem; margin-bottom: .25rem; }
+    .admin-nav-item { display: flex; align-items: center; gap: .75rem; padding: .625rem 1.25rem; color: var(--text-secondary); font-size: .9rem; cursor: pointer; transition: all .2s; border-left: 3px solid transparent; }
+    .admin-nav-item:hover, .admin-nav-item.active { background: var(--accent-glow); color: var(--accent-light); border-left-color: var(--accent); }
+    .admin-nav-item i { width: 18px; text-align: center; }
+    .admin-content { padding: 2rem; overflow-y: auto; }
+    .admin-section { display: none; }
+    .admin-section.active { display: block; }
+    .stat-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+    .stat-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1.25rem; }
+    .stat-card .stat-label { font-size: .78rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: .5rem; }
+    .stat-card .stat-value { font-family: var(--font-display); font-size: 2rem; font-weight: 700; line-height: 1; }
+    .stat-card .stat-sub { font-size: .78rem; color: var(--text-muted); margin-top: .3rem; }
+    .admin-table { width: 100%; border-collapse: collapse; }
+    .admin-table th { text-align: left; padding: .75rem 1rem; font-size: .78rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .05em; border-bottom: 1px solid var(--border); }
+    .admin-table td { padding: .75rem 1rem; border-bottom: 1px solid var(--border-subtle); font-size: .875rem; vertical-align: middle; }
+    .admin-table tr:hover td { background: var(--bg-hover); }
+    .admin-table-wrap { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+    .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; }
+    .section-header h2 { font-size: 1.25rem; }
+    .badge-active { background: rgba(16,185,129,.15); color: var(--success); padding: .2rem .6rem; border-radius: 100px; font-size: .75rem; font-weight: 600; }
+    .badge-inactive { background: rgba(239,68,68,.15); color: var(--danger); padding: .2rem .6rem; border-radius: 100px; font-size: .75rem; font-weight: 600; }
+    .action-btns { display: flex; gap: .5rem; }
+    .chart-bar-wrap { display: flex; flex-direction: column; gap: .5rem; }
+    .chart-bar-item { display: flex; align-items: center; gap: .75rem; }
+    .chart-bar-label { font-size: .8rem; color: var(--text-secondary); width: 120px; flex-shrink: 0; }
+    .chart-bar-track { flex: 1; height: 8px; background: var(--bg-secondary); border-radius: 100px; overflow: hidden; }
+    .chart-bar-fill { height: 100%; border-radius: 100px; transition: width .6s ease; }
+    .chart-bar-val { font-size: .8rem; color: var(--text-muted); width: 40px; text-align: right; }
+  </style>
+</head>
+<body>
+  <div id="toast-container"></div>
+
+  <nav class="navbar">
+    <div class="container">
+      <a href="/" class="navbar-brand"><div class="brand-icon"><i class="fas fa-graduation-cap"></i></div> Forum Frontier</a>
+      <ul class="navbar-nav">
+        <li><a href="/forum" class="nav-link"><i class="fas fa-comments"></i> Forum</a></li>
+        <li><a href="/admin" class="nav-link active"><i class="fas fa-shield-alt"></i> Admin</a></li>
+      </ul>
+      <div class="nav-actions">
+        <div class="dropdown">
+          <button class="btn btn-secondary btn-sm" data-dropdown="user-menu">
+            <div class="avatar avatar-sm" data-user-avatar style="background:var(--accent)">A</div>
+            <span data-user-name></span>
+          </button>
+          <div class="dropdown-menu" id="user-menu">
+            <a href="/profile" class="dropdown-item"><i class="fas fa-user"></i> My Profile</a>
+            <div class="dropdown-divider"></div>
+            <button class="dropdown-item" onclick="Auth.logout()" style="color:var(--danger)"><i class="fas fa-sign-out-alt"></i> Sign Out</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="admin-layout">
+    <!-- Sidebar -->
+    <aside class="admin-sidebar">
+      <div class="admin-sidebar-title">Dashboard</div>
+      <div class="admin-nav-item active" onclick="showSection('overview')"><i class="fas fa-chart-pie"></i> Overview</div>
+      <div class="admin-sidebar-title" style="margin-top:1rem">Management</div>
+      <div class="admin-nav-item" onclick="showSection('users')"><i class="fas fa-users"></i> Users</div>
+      <div class="admin-nav-item" onclick="showSection('threads')"><i class="fas fa-comments"></i> Threads</div>
+      <div class="admin-nav-item" onclick="showSection('categories')"><i class="fas fa-tags"></i> Categories</div>
+      <div class="admin-nav-item" onclick="showSection('resources')"><i class="fas fa-folder-open"></i> Resources</div>
+      <div class="admin-sidebar-title" style="margin-top:1rem">Quick Links</div>
+      <a href="/forum" class="admin-nav-item"><i class="fas fa-external-link-alt"></i> View Forum</a>
+      <a href="/chat" class="admin-nav-item"><i class="fas fa-bolt"></i> Live Q&A</a>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="admin-content">
+
+      <!-- Overview Section -->
+      <section class="admin-section active" id="section-overview">
+        <div class="section-header">
+          <h2><i class="fas fa-chart-pie" style="color:var(--accent)"></i> Dashboard Overview</h2>
+          <button class="btn btn-secondary btn-sm" onclick="loadStats()"><i class="fas fa-sync-alt"></i> Refresh</button>
+        </div>
+
+        <div class="stat-cards" id="stat-cards">
+          <div class="stat-card"><div class="stat-label">Total Users</div><div class="stat-value" id="sc-users">—</div><div class="stat-sub">registered members</div></div>
+          <div class="stat-card"><div class="stat-label">Discussions</div><div class="stat-value" id="sc-threads">—</div><div class="stat-sub">forum threads</div></div>
+          <div class="stat-card"><div class="stat-label">Total Posts</div><div class="stat-value" id="sc-posts">—</div><div class="stat-sub">replies & answers</div></div>
+          <div class="stat-card"><div class="stat-label">Categories</div><div class="stat-value" id="sc-cats">—</div><div class="stat-sub">topic areas</div></div>
+          <div class="stat-card"><div class="stat-label">Students</div><div class="stat-value" id="sc-students" style="color:var(--accent-light)">—</div><div class="stat-sub">student accounts</div></div>
+          <div class="stat-card"><div class="stat-label">Educators</div><div class="stat-value" id="sc-educators" style="color:var(--gold)">—</div><div class="stat-sub">educator accounts</div></div>
+          <div class="stat-card"><div class="stat-label">Pending Resources</div><div class="stat-value" id="sc-pending" style="color:var(--danger)">—</div><div class="stat-sub">awaiting approval</div></div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-top:1.5rem">
+          <div class="bg-card p-6 rounded-xl border" style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.5rem">
+            <h3 style="font-size:1rem;margin-bottom:1.25rem"><i class="fas fa-users" style="color:var(--accent)"></i> User Distribution</h3>
+            <div class="chart-bar-wrap" id="user-dist-chart"></div>
+          </div>
+          <div class="bg-card p-6 rounded-xl border" style="background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius-lg);padding:1.5rem">
+            <h3 style="font-size:1rem;margin-bottom:1.25rem"><i class="fas fa-info-circle" style="color:var(--accent)"></i> System Info</h3>
+            <div style="display:flex;flex-direction:column;gap:.75rem;font-size:.875rem">
+              <div style="display:flex;justify-content:space-between"><span style="color:var(--text-muted)">Platform</span><span>Forum Frontier v1.0</span></div>
+              <div style="display:flex;justify-content:space-between"><span style="color:var(--text-muted)">Backend</span><span>Spring Boot 3.2</span></div>
+              <div style="display:flex;justify-content:space-between"><span style="color:var(--text-muted)">Database</span><span>MySQL</span></div>
+              <div style="display:flex;justify-content:space-between"><span style="color:var(--text-muted)">WebSocket</span><span style="color:var(--success)">Active</span></div>
+              <div style="display:flex;justify-content:space-between"><span style="color:var(--text-muted)">Auth</span><span>JWT + Cookie</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Users Section -->
+      <section class="admin-section" id="section-users">
+        <div class="section-header">
+          <h2><i class="fas fa-users" style="color:var(--accent)"></i> User Management</h2>
+          <div style="display:flex;gap:.5rem">
+            <input type="text" class="form-input" placeholder="Search users..." id="user-search" oninput="filterUsers()" style="width:200px">
+          </div>
+        </div>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>User</th><th>Email</th><th>Role</th><th>Status</th><th>Reputation</th><th>Joined</th><th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="users-tbody">
+              <tr><td colspan="7" style="text-align:center;padding:2rem"><div class="spinner"></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Threads Section -->
+      <section class="admin-section" id="section-threads">
+        <div class="section-header">
+          <h2><i class="fas fa-comments" style="color:var(--accent)"></i> Thread Management</h2>
+        </div>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr><th>Title</th><th>Author</th><th>Category</th><th>Type</th><th>Status</th><th>Views</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="threads-tbody">
+              <tr><td colspan="7" style="text-align:center;padding:2rem"><div class="spinner"></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Categories Section -->
+      <section class="admin-section" id="section-categories">
+        <div class="section-header">
+          <h2><i class="fas fa-tags" style="color:var(--accent)"></i> Category Management</h2>
+          <button class="btn btn-primary btn-sm" onclick="openCategoryModal()"><i class="fas fa-plus"></i> New Category</button>
+        </div>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr><th>Name</th><th>Description</th><th>Icon</th><th>Color</th><th>Order</th><th>Status</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="cats-tbody">
+              <tr><td colspan="7" style="text-align:center;padding:2rem"><div class="spinner"></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Resources Section -->
+      <section class="admin-section" id="section-resources">
+        <div class="section-header">
+          <h2><i class="fas fa-folder-open" style="color:var(--accent)"></i> Resource Moderation</h2>
+        </div>
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr><th>Title</th><th>Type</th><th>Uploaded By</th><th>Status</th><th>Downloads</th><th>Actions</th></tr>
+            </thead>
+            <tbody id="resources-tbody">
+              <tr><td colspan="6" style="text-align:center;padding:2rem"><div class="spinner"></div></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Category Modal -->
+  <div class="modal-overlay" id="cat-modal" style="display:none">
+    <div class="modal" style="max-width:480px">
+      <div class="modal-header">
+        <h3 class="modal-title" id="cat-modal-title">New Category</h3>
+        <button class="modal-close" onclick="closeCategoryModal()"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group"><label class="form-label">Name</label><input type="text" class="form-input" id="cat-name" placeholder="Category name"></div>
+        <div class="form-group"><label class="form-label">Description</label><textarea class="form-input" id="cat-desc" rows="3" placeholder="Brief description"></textarea></div>
+        <div class="form-group"><label class="form-label">Icon Class (FontAwesome)</label><input type="text" class="form-input" id="cat-icon" placeholder="fas fa-comments"></div>
+        <div class="form-group"><label class="form-label">Color Code</label><input type="color" class="form-input" id="cat-color" value="#4F46E5" style="height:42px;padding:.25rem"></div>
+        <div class="form-group"><label class="form-label">Display Order</label><input type="number" class="form-input" id="cat-order" value="1" min="1"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeCategoryModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveCategory()">Save Category</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/js/main.js"></script>
+  <script>
+    let allUsers = [], allThreads = [], editingCatId = null;
+
+    async function init() {
+      const user = await Auth.requireAuth();
+      if (user.role !== 'ADMINISTRATOR') {
+        window.location.href = '/forum';
+        return;
+      }
+      loadStats();
+      loadUsers();
+      loadThreads();
+      loadCategories();
+      loadResources();
+    }
+
+    function showSection(name) {
+      document.querySelectorAll('.admin-section').forEach(s => s.classList.remove('active'));
+      document.querySelectorAll('.admin-nav-item').forEach(n => n.classList.remove('active'));
+      document.getElementById('section-' + name).classList.add('active');
+      event.currentTarget.classList.add('active');
+    }
+
+    async function loadStats() {
+      try {
+        const data = await API.get('/admin/stats');
+        document.getElementById('sc-users').textContent = data.totalUsers;
+        document.getElementById('sc-threads').textContent = data.totalThreads;
+        document.getElementById('sc-posts').textContent = data.totalPosts;
+        document.getElementById('sc-cats').textContent = data.totalCategories;
+        document.getElementById('sc-students').textContent = data.studentCount;
+        document.getElementById('sc-educators').textContent = data.educatorCount;
+        document.getElementById('sc-pending').textContent = data.pendingResources;
+
+        // Render distribution chart
+        const total = data.totalUsers || 1;
+        document.getElementById('user-dist-chart').innerHTML = [
+          { label: 'Students', val: data.studentCount, color: 'var(--accent)', pct: Math.round((data.studentCount/total)*100) },
+          { label: 'Educators', val: data.educatorCount, color: 'var(--gold)', pct: Math.round((data.educatorCount/total)*100) },
+          { label: 'Admins', val: data.adminCount, color: 'var(--danger)', pct: Math.round((data.adminCount/total)*100) },
+        ].map(d => `
+          <div class="chart-bar-item">
+            <div class="chart-bar-label">${d.label}</div>
+            <div class="chart-bar-track"><div class="chart-bar-fill" style="width:${d.pct}%;background:${d.color}"></div></div>
+            <div class="chart-bar-val">${d.val}</div>
+          </div>
+        `).join('');
+      } catch(e) { Toast.error('Failed to load stats'); }
+    }
+
+    async function loadUsers() {
+      try {
+        allUsers = await API.get('/admin/users');
+        renderUsers(allUsers);
+      } catch(e) { Toast.error('Failed to load users'); }
+    }
+
+    function renderUsers(users) {
+      const tbody = document.getElementById('users-tbody');
+      tbody.innerHTML = users.map(u => `
+        <tr>
+          <td>
+            <div style="display:flex;align-items:center;gap:.625rem">
+              ${Utils.renderAvatar(u, 'sm')}
+              <div>
+                <div style="font-weight:600">${Utils.escapeHtml(u.fullName || u.username)}</div>
+                <div style="font-size:.75rem;color:var(--text-muted)">@${Utils.escapeHtml(u.username)}</div>
+              </div>
+            </div>
+          </td>
+          <td style="color:var(--text-muted);font-size:.85rem">${Utils.escapeHtml(u.email)}</td>
+          <td>${Utils.roleBadge(u.role)}</td>
+          <td><span class="${u.active ? 'badge-active' : 'badge-inactive'}">${u.active ? 'Active' : 'Disabled'}</span></td>
+          <td><div class="rep-badge"><i class="fas fa-star"></i> ${u.reputationPoints}</div></td>
+          <td style="font-size:.8rem;color:var(--text-muted)">${Utils.formatDate(u.createdAt)}</td>
+          <td>
+            <div class="action-btns">
+              <button class="btn btn-secondary btn-sm" onclick="toggleUser(${u.id}, ${u.active})" title="${u.active ? 'Disable' : 'Enable'} user">
+                <i class="fas fa-${u.active ? 'ban' : 'check'}"></i>
+              </button>
+              <button class="btn btn-secondary btn-sm" onclick="changeRole(${u.id})" title="Change role">
+                <i class="fas fa-user-cog"></i>
+              </button>
+            </div>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:2rem">No users found</td></tr>';
+    }
+
+    function filterUsers() {
+      const q = document.getElementById('user-search').value.toLowerCase();
+      renderUsers(q ? allUsers.filter(u =>
+        u.username.toLowerCase().includes(q) ||
+        (u.email && u.email.toLowerCase().includes(q)) ||
+        (u.fullName && u.fullName.toLowerCase().includes(q))
+      ) : allUsers);
+    }
+
+    async function toggleUser(userId, currentActive) {
+      if (!confirm(`${currentActive ? 'Disable' : 'Enable'} this user?`)) return;
+      try {
+        await API.post(`/users/${userId}/toggle-active`);
+        Toast.success('User status updated');
+        loadUsers();
+      } catch { Toast.error('Failed to update user'); }
+    }
+
+    async function changeRole(userId) {
+      const role = prompt('Enter new role (STUDENT, EDUCATOR, ADMINISTRATOR):');
+      if (!role) return;
+      try {
+        await API.post(`/users/${userId}/change-role`, { role: role.toUpperCase() });
+        Toast.success('Role updated');
+        loadUsers();
+      } catch { Toast.error('Failed to update role'); }
+    }
+
+    async function loadThreads() {
+      try {
+        allThreads = await API.get('/admin/threads');
+        const tbody = document.getElementById('threads-tbody');
+        tbody.innerHTML = allThreads.map(t => `
+          <tr>
+            <td>
+              <a href="/thread/${t.id}" style="font-weight:600;color:var(--text-primary);font-size:.875rem" target="_blank">
+                ${t.pinned ? '<i class="fas fa-thumbtack" style="color:var(--accent);font-size:.7rem;margin-right:.25rem"></i>' : ''}
+                ${Utils.escapeHtml(t.title)}
+              </a>
+            </td>
+            <td style="font-size:.8rem;color:var(--text-muted)">${t.author ? Utils.escapeHtml(t.author.username) : '—'}</td>
+            <td style="font-size:.8rem">${t.category ? Utils.escapeHtml(t.category.name) : '—'}</td>
+            <td><span style="font-size:.75rem;color:var(--text-muted)">${t.type}</span></td>
+            <td><span style="font-size:.75rem;color:var(--text-muted)">${t.status}</span></td>
+            <td style="font-size:.8rem;color:var(--text-muted)">${t.viewCount}</td>
+            <td>
+              <div class="action-btns">
+                <button class="btn btn-secondary btn-sm" onclick="pinThread(${t.id})" title="Toggle pin">
+                  <i class="fas fa-thumbtack"></i>
+                </button>
+                <button class="btn btn-secondary btn-sm" onclick="lockThread(${t.id})" title="Toggle lock">
+                  <i class="fas fa-${t.locked ? 'lock-open' : 'lock'}"></i>
+                </button>
+                <button class="btn btn-danger btn-sm" onclick="deleteThread(${t.id})" title="Delete">
+                  <i class="fas fa-trash"></i>
+                </button>
+              </div>
+            </td>
+          </tr>
+        `).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:2rem">No threads found</td></tr>';
+      } catch { Toast.error('Failed to load threads'); }
+    }
+
+    async function pinThread(id) {
+      try { await API.post(`/threads/${id}/pin`); Toast.success('Updated'); loadThreads(); } catch { Toast.error('Failed'); }
+    }
+    async function lockThread(id) {
+      try { await API.post(`/threads/${id}/lock`); Toast.success('Updated'); loadThreads(); } catch { Toast.error('Failed'); }
+    }
+    async function deleteThread(id) {
+      if (!confirm('Delete this thread? This cannot be undone.')) return;
+      try { await API.delete(`/threads/${id}`); Toast.success('Thread deleted'); loadThreads(); } catch { Toast.error('Failed'); }
+    }
+
+    async function loadCategories() {
+      try {
+        const cats = await API.get('/categories/all');
+        const tbody = document.getElementById('cats-tbody');
+        tbody.innerHTML = cats.map(c => `
+          <tr>
+            <td style="font-weight:600">${Utils.escapeHtml(c.name)}</td>
+            <td style="font-size:.8rem;color:var(--text-muted);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${Utils.escapeHtml(c.description || '—')}</td>
+            <td><i class="${c.iconClass || 'fas fa-folder'}" style="color:${c.colorCode || 'var(--accent)'}"></i></td>
+            <td><div style="width:20px;height:20px;border-radius:50%;background:${c.colorCode || '#4F46E5'};border:2px solid var(--border)"></div></td>
+            <td style="color:var(--text-muted)">${c.displayOrder}</td>
+            <td><span class="${c.active ? 'badge-active' : 'badge-inactive'}">${c.active ? 'Active' : 'Hidden'}</span></td>
+            <td>
+              <div class="action-btns">
+                <button class="btn btn-secondary btn-sm" onclick="editCategory(${JSON.stringify(c).replace(/"/g,'&quot;')})"><i class="fas fa-edit"></i></button>
+                <button class="btn btn-danger btn-sm" onclick="deleteCategory(${c.id})"><i class="fas fa-trash"></i></button>
+              </div>
+            </td>
+          </tr>
+        `).join('');
+      } catch { Toast.error('Failed to load categories'); }
+    }
+
+    function openCategoryModal(cat) {
+      editingCatId = null;
+      document.getElementById('cat-modal-title').textContent = 'New Category';
+      document.getElementById('cat-name').value = '';
+      document.getElementById('cat-desc').value = '';
+      document.getElementById('cat-icon').value = 'fas fa-comments';
+      document.getElementById('cat-color').value = '#4F46E5';
+      document.getElementById('cat-order').value = '1';
+      document.getElementById('cat-modal').style.display = 'flex';
+    }
+
+    function editCategory(cat) {
+      editingCatId = cat.id;
+      document.getElementById('cat-modal-title').textContent = 'Edit Category';
+      document.getElementById('cat-name').value = cat.name;
+      document.getElementById('cat-desc').value = cat.description || '';
+      document.getElementById('cat-icon').value = cat.iconClass || 'fas fa-comments';
+      document.getElementById('cat-color').value = cat.colorCode || '#4F46E5';
+      document.getElementById('cat-order').value = cat.displayOrder;
+      document.getElementById('cat-modal').style.display = 'flex';
+    }
+
+    function closeCategoryModal() {
+      document.getElementById('cat-modal').style.display = 'none';
+    }
+
+    async function saveCategory() {
+      const payload = {
+        name: document.getElementById('cat-name').value,
+        description: document.getElementById('cat-desc').value,
+        iconClass: document.getElementById('cat-icon').value,
+        colorCode: document.getElementById('cat-color').value,
+        displayOrder: parseInt(document.getElementById('cat-order').value)
+      };
+      try {
+        if (editingCatId) {
+          await API.put(`/categories/${editingCatId}`, payload);
+          Toast.success('Category updated');
+        } else {
+          await API.post('/categories', payload);
+          Toast.success('Category created');
+        }
+        closeCategoryModal();
+        loadCategories();
+      } catch { Toast.error('Failed to save category'); }
+    }
+
+    async function deleteCategory(id) {
+      if (!confirm('Delete this category?')) return;
+      try {
+        await API.delete(`/categories/${id}`);
+        Toast.success('Category deleted');
+        loadCategories();
+      } catch { Toast.error('Failed to delete'); }
+    }
+
+    async function loadResources() {
+      try {
+        const res = await API.get('/admin/resources/pending');
+        const tbody = document.getElementById('resources-tbody');
+        if (!res.length) {
+          tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:2rem"><i class="fas fa-check-circle" style="color:var(--success)"></i> No pending resources</td></tr>';
+          return;
+        }
+        tbody.innerHTML = res.map(r => `
+          <tr>
+            <td style="font-weight:600;font-size:.875rem">${Utils.escapeHtml(r.title)}</td>
+            <td><span class="tag">${r.type || 'OTHER'}</span></td>
+            <td style="font-size:.8rem;color:var(--text-muted)">${r.uploadedBy ? Utils.escapeHtml(r.uploadedBy.username) : '—'}</td>
+            <td><span class="badge-inactive">Pending</span></td>
+            <td style="color:var(--text-muted)">${r.downloadCount}</td>
+            <td>
+              <div class="action-btns">
+                <button class="btn btn-primary btn-sm" onclick="approveResource(${r.id})"><i class="fas fa-check"></i> Approve</button>
+                <button class="btn btn-danger btn-sm" onclick="rejectResource(${r.id})"><i class="fas fa-times"></i> Reject</button>
+              </div>
+            </td>
+          </tr>
+        `).join('');
+      } catch { Toast.error('Failed to load resources'); }
+    }
+
+    async function approveResource(id) {
+      try {
+        await API.post(`/resources/${id}/approve`);
+        Toast.success('Resource approved');
+        loadResources();
+        loadStats();
+      } catch { Toast.error('Failed'); }
+    }
+
+    async function rejectResource(id) {
+      if (!confirm('Delete this resource?')) return;
+      try {
+        await API.delete(`/resources/${id}`);
+        Toast.success('Resource rejected and removed');
+        loadResources();
+      } catch { Toast.error('Failed'); }
+    }
+
+    init();
+  </script>
+</body>
+</html>
